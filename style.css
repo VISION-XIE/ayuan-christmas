@@ -232,3 +232,10 @@ footer svg { width: 11px; height: 11px; fill: #a39375; }
   .record-slider,.record-sleeve { transition-duration: .01ms; }
 }
 /* End vinyl control */
+
+/* Only show the gentle music prompt when playback needs a touch. */
+.music-hint { position: absolute; right: 5px; top: calc(100% - 2px); width: max-content; padding: 6px 10px; border: 1px solid #ffffffaa; border-radius: 12px; background: #f0f7ffe8; box-shadow: 0 4px 18px #5b7c9e12; color: #496d90; font-size: 14px; line-height: 1.4; letter-spacing: .04em; pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
+.sound-button[data-music-state="blocked"] .music-hint,
+.sound-button[data-music-state="paused"] .music-hint,
+.sound-button[data-music-state="error"] .music-hint { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) { .music-hint { transition: none; } }

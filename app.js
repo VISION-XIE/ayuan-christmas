@@ -613,10 +613,11 @@
   }
   $('#tree-star').addEventListener('click',()=>{burst();showWish(choose(['阿源，愿所有期待都如约而至','阿源，你的每一天都值得被点亮','阿源，要一直开心呀']),true);});
 
-  // Native AAC playback, with autoplay rejection handled without overriding a manual pause.
+  // Start when permitted, then recover inside a real gesture without losing manual pauses.
   function createChristmasMusic(audio, button, label) {
     const page = audio.ownerDocument;
-    let enabled = true, phase = 'idle', requestId = 0;
+    const hint = button.querySelector('.music-hint');
+    let enabled = true, phase = 'idle', requestId = 0, gesturePending = false;
     audio.autoplay = true;
     audio.loop = true;
     audio.preload = 'auto';
@@ -624,18 +625,26 @@
 
     function render() {
       const playing = phase === 'playing';
-      const action = playing || phase === 'loading' ? '关闭' : phase === 'error' ? '重试' : '播放';
+      const action = playing ? '关闭' : phase === 'error' ? '重试' : '播放';
+      const caption = phase === 'loading' ? '音乐加载中' : `${action}背景音乐`;
       button.setAttribute('aria-pressed', String(playing));
       button.setAttribute('aria-busy', String(phase === 'loading'));
-      button.setAttribute('aria-label', `${action} Last Christmas 背景音乐`);
+      button.setAttribute('aria-label', phase === 'loading' ? '音乐加载中，点击开启背景音乐' : `${action} Last Christmas 背景音乐`);
+      button.title = phase === 'blocked' ? '轻触页面，开启背景音乐' : caption;
       button.dataset.musicState = phase;
       button.dataset.closed = String(phase === 'off');
-      label.textContent = `${action}背景音乐`;
+      label.textContent = caption;
+      if (hint) hint.textContent = phase === 'error' ? '轻触重试音乐' : '轻触开启音乐';
     }
-    async function play() {
+    async function play(fromGesture = false) {
       if (!enabled || page.hidden) return;
+      if (!audio.paused && !audio.ended) { phase = 'playing'; render(); return; }
+      // A gesture must be allowed to supersede an unresolved autoplay attempt.
+      // Its subsequent pointer/touch/click events share the same pending request.
+      if (phase === 'loading' && (!fromGesture || gesturePending)) return;
       const currentRequest = ++requestId;
       const retry = phase === 'error';
+      gesturePending = fromGesture;
       phase = 'loading'; render();
       try {
         if (retry) audio.load();
@@ -643,28 +652,32 @@
         if (result && typeof result.then === 'function') await result;
         if (currentRequest !== requestId) return;
         if (!enabled || page.hidden) { audio.pause(); return; }
-        phase = 'playing'; render();
+        phase = audio.paused ? 'paused' : 'playing'; render();
       } catch (error) {
         if (currentRequest !== requestId || !enabled || page.hidden) return;
         phase = error?.name === 'NotAllowedError' ? 'blocked' : error?.name === 'AbortError' ? 'paused' : 'error';
         render();
+      } finally {
+        if (currentRequest === requestId) gesturePending = false;
       }
     }
     function stop() {
       enabled = false; audio.autoplay = false; ++requestId;
+      gesturePending = false;
       phase = 'off'; audio.pause(); render();
     }
     function onGesture(event) {
       if (button.contains(event.target)) return;
       if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-      if (enabled && phase === 'blocked') void play();
+      if (enabled && audio.paused) void play(true);
     }
     button.addEventListener('click', () => {
-      if (enabled && (phase === 'playing' || phase === 'loading')) stop();
-      else { enabled = true; audio.autoplay = true; void play(); }
+      if (enabled && !audio.paused) stop();
+      else { enabled = true; audio.autoplay = true; void play(true); }
     });
     page.addEventListener('pointerup', onGesture, { capture: true, passive: true });
     page.addEventListener('touchend', onGesture, { capture: true, passive: true });
+    page.addEventListener('click', onGesture, { capture: true, passive: true });
     page.addEventListener('keydown', onGesture, { capture: true });
     audio.addEventListener('playing', () => {
       if (!enabled || page.hidden) { audio.pause(); return; }
@@ -682,6 +695,7 @@
       visibilityChanged() {
         if (page.hidden) {
           ++requestId;
+          gesturePending = false;
           if (enabled) phase = 'background';
           audio.pause(); render();
         } else if (enabled) void play();
