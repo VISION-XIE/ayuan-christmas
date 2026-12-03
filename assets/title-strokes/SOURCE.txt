@@ -1,0 +1,4 @@
+Unmodified character stroke outlines and median paths from https://github.com/chanind/hanzi-writer-data/tree/master/data
+Original source: https://github.com/skishore/makemeahanzi
+Copyright Arphic Technology Co., Ltd.
+Redistributed under the Arphic Public License; see ARPHICPL.TXT.
