@@ -638,7 +638,7 @@
     }
     async function play(fromGesture = false) {
       if (!enabled || page.hidden) return;
-      if (!audio.paused && !audio.ended) { phase = 'playing'; render(); return; }
+      if (phase === 'playing' && !audio.paused && !audio.ended) return;
       // A gesture must be allowed to supersede an unresolved autoplay attempt.
       // Its subsequent pointer/touch/click events share the same pending request.
       if (phase === 'loading' && (!fromGesture || gesturePending)) return;
@@ -669,10 +669,10 @@
     function onGesture(event) {
       if (button.contains(event.target)) return;
       if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-      if (enabled && audio.paused) void play(true);
+      if (enabled && (audio.paused || phase !== 'playing')) void play(true);
     }
     button.addEventListener('click', () => {
-      if (enabled && !audio.paused) stop();
+      if (enabled && phase === 'playing' && !audio.paused) stop();
       else { enabled = true; audio.autoplay = true; void play(true); }
     });
     page.addEventListener('pointerup', onGesture, { capture: true, passive: true });
