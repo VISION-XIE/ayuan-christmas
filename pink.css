@@ -1,0 +1,100 @@
+/* A midnight rose sky lets the pale particles carry the light. */
+:root { color-scheme: dark; --ink:#f8dce9; }
+html,body { background:#110c19; color:#f5dfec; }
+.winter-world {
+  background:radial-gradient(ellipse at 60% 72%,#54213d38,transparent 43%),radial-gradient(ellipse at 90% 3%,#57365d26,transparent 45%),linear-gradient(160deg,#160f20 0%,#120d1c 49%,#211020 100%);
+  min-height:740px;
+}
+.winter-world::after { content:""; position:absolute; inset:0; z-index:2; pointer-events:none; box-shadow:inset 0 0 110px #07050c45; }
+.ambient { filter:blur(90px); opacity:.2; }
+.ambient-one { background:#b04880; width:60%; height:50%; top:16%; right:5%; }
+.ambient-two { background:#754f99; width:46%; height:46%; left:-24%; top:9%; opacity:.12; }
+.horizon-glow { background:radial-gradient(ellipse,#c86e9a22,#78345d0e 47%,transparent 70%); bottom:-27%; height:46%; }
+.header { z-index:8; }
+.brand { color:#f5d9e7; font-size:18px; letter-spacing:.18em; }
+.brand-icon svg { stroke:#e9b7cf; }
+.brand-en { color:#bfa3ba; font-size:8px; }
+.header-note { color:#a78da6; letter-spacing:.32em; }
+.intro { color:#ffe5f1; text-shadow:none; }
+.eyebrow { color:#bd94b1; letter-spacing:.3em; font-size:10px; }
+.eyebrow span { background:#ce91b84f; }
+h1 { font-size:clamp(38px,4vw,54px); margin:18px 0; }
+.title-writing { filter:drop-shadow(0 0 12px #f98cba3b); }
+.title-fallback { color:#ffdeee; }
+.intro>p { color:#bda1b6; font-size:14px; line-height:2; letter-spacing:.13em; }
+.christmas-script { color:#f6c9dd; font-size:34px; margin-top:26px; text-shadow:0 0 25px #f99bc02e; }
+.tree-scene { z-index:1; }
+#winter-canvas,#particle-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#winter-canvas { z-index:0; }
+#particle-canvas { z-index:1; }
+.tree-star { z-index:5; width:57px; height:57px; }
+.tree-star svg { filter:drop-shadow(0 0 6px #fff0fa9e) drop-shadow(0 0 18px #ff96c2a6) drop-shadow(0 0 36px #f17bb25e); }
+.tree-star:not(:disabled):hover svg { transform:scale(1.13); filter:drop-shadow(0 0 8px #fff3fa) drop-shadow(0 0 30px #f58cbe); }
+.star-halo { inset:-36px; background:radial-gradient(circle,#ffbdd930,#ed8dbb0e 40%,transparent 67%); }
+.wish-sky { z-index:4; }
+.wish-label,.floating-wish.personal .wish-label { color:#f8d9eb; font-size:inherit; line-height:1.85; text-shadow:0 0 6px #6c315e,0 0 20px #f394c331; }
+.wish-crystal-svg { filter:drop-shadow(0 0 8px #f9badc73); }
+.crystal-edge { stroke:#eab1d2; opacity:.55; }
+.crystal-core { stroke:#fff1fa; }
+.crystal-heart { stroke:#fff4fc; fill:#f6b1d826; }
+.wish-aura { background:radial-gradient(ellipse,#c875a91f,#bf70a00a 40%,transparent 72%); }
+.snow-mote { background:#ffe7f6; box-shadow:0 0 5px #ffb1d8ab; }
+.snow-mote.splinter { background:#f6bbda; }
+.edge-note,.date-note,.date-note strong { color:#856c86; }
+footer { color:#9e7f97; font-size:9px; letter-spacing:.2em; z-index:5; }
+footer svg { fill:#e4a8c9; }
+.footer-line { background:#ce95b536; }
+.record-disc { background-image:url('./assets/rose-record.svg'); filter:drop-shadow(0 0 7px #e986b524); }
+.record-sleeve { background:linear-gradient(90deg,#4d2e45ef,#2f1e33); border-left-color:#f3bfd14d; box-shadow:-3px 0 8px #07050c40; }
+.sound-button.record-control:focus-visible { outline-color:#e7b0ce; }
+.music-hint { background:#332137eb; color:#f3c8df; border-color:#ba87a444; box-shadow:0 5px 24px #09060e40; }
+.toast { color:#ffe1ee; background:#382337f2; border-color:#e1a8c644; }
+.no-script { background:#362136; color:#ffe4f0; }
+button:focus-visible,a:focus-visible { outline-color:#ecb4d3; }
+@media(min-width:1024px) {
+  .intro { top:30%; left:5.5%; right:auto; width:29%; text-align:left; }
+  .intro .eyebrow { justify-content:flex-start; font-size:9px; letter-spacing:.20em; gap:9px; }
+  .intro .eyebrow span { width:17px; }
+  h1 { font-size:clamp(36px,3.5vw,49px); }
+  .intro>p { max-width:24em; font-size:14px; letter-spacing:.13em; }
+  .christmas-script { transform:rotate(-6deg); transform-origin:left center; margin-top:30px; }
+}
+@media(max-width:1023px) and (min-width:701px) {
+  .intro { top:11%; left:20px; right:20px; }
+  h1 { font-size:44px; }
+  .christmas-script { margin-top:15px; font-size:28px; }
+}
+@media(max-width:700px) {
+  .winter-world { min-height:600px; }
+  .winter-world::after { box-shadow:inset 0 0 70px #08050d38; }
+  .header { padding-left:20px; }
+  .brand { font-size:16px; gap:7px; }
+  .brand-en { font-size:7px; letter-spacing:.17em; }
+  .brand-icon svg { width:27px; height:27px; }
+  .intro { top:max(10.8%,calc(env(safe-area-inset-top,0px) + 78px)); }
+  .eyebrow { font-size:9px; letter-spacing:.22em; }
+  h1 { font-size:clamp(33px,10vw,42px); margin:12px 0 11px; }
+  .intro>p { font-size:13px; letter-spacing:.07em; line-height:1.9; }
+  .christmas-script { font-size:26px; margin-top:12px; }
+  .tree-star { width:49px; height:49px; }
+  footer { font-size:8px; letter-spacing:.12em; bottom:max(22px,env(safe-area-inset-bottom)); }
+  .wish-label,.floating-wish.personal .wish-label { font-size:inherit; }
+}
+@media(max-height:740px) and (max-width:700px) {
+  .winter-world { min-height:560px; }
+  .intro { top:max(10%,calc(env(safe-area-inset-top,0px) + 67px)); }
+  .eyebrow { font-size:8px; }
+  h1 { font-size:clamp(30px,9.5vw,37px); margin:9px 0; }
+  .intro>p { font-size:12px; }
+  .christmas-script { font-size:22px; margin-top:8px; }
+  footer { bottom:15px; font-size:7px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .intro,.tree-star { display:block; animation:none; }
+  .tree-star { transition:none; }
+  .title-writing { filter:none; }
+  .ambient,.horizon-glow { filter:none; }
+}
+
+.bottom-note { color:#bd97af; font-size:13px; letter-spacing:.17em; }
+@media(max-width:360px) { .music-hint { top:calc(100% - 3px); padding:3px 6px; font-size:12px; } }
