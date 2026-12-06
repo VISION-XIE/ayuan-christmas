@@ -15,26 +15,28 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const TAU = Math.PI * 2;
   const state = { scatterYaw:0, scatterTime:0, w: 0, h: 0, treeHeight: 0, base: 0, top: 0, snow: true, pointer: 0, yaw: 0, cos: 1, sin: 0, flare: 0, time: 0, treeTime: 0, lastFrame: 0, star: null };
-  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), reveal: 4.2, hold: 5, vanish: 3.8, drop: 1.05 });
+  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), gather:4.2, launch:.45, reveal: 4.2, hold: 5, vanish: 3.8, drop: 1.05 });
   const previewBounceDuration=TREE_CYCLE.bounces.reduce((sum,duration)=>sum+duration,0);
-  const previewMoments=Object.freeze({scatter:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.20,floor:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.reveal*.60});
+  const previewRiseStart=previewBounceDuration+TREE_CYCLE.gather+TREE_CYCLE.launch;
+  const previewMoments=Object.freeze({scatter:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.20,floor:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.gather*.60,formed:previewBounceDuration+TREE_CYCLE.gather+TREE_CYCLE.launch*.5,rise:previewRiseStart+TREE_CYCLE.reveal*.50});
   const ease = value => value * value * (3 - 2 * value);
   const starSeed = value => { const n=Math.sin(value*127.1+311.7)*43758.5453; return n-Math.floor(n); };
 
   function getTreeCycle(seconds, staticScene = false) {
     if (staticScene) return { phase: 'hold', progress: 1, opacity: 1, phaseProgress: 0, iteration: 0 };
     const bounceDuration=TREE_CYCLE.bounces.reduce((sum,value)=>sum+value,0);
-    const duration=bounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+TREE_CYCLE.drop;
+    const phases=['gather','launch','reveal','hold','vanish','drop'];
+    const duration=bounceDuration+phases.reduce((sum,phase)=>sum+TREE_CYCLE[phase],0);
     const iteration=Math.floor(Math.max(0,seconds)/duration);
     let elapsed=((seconds%duration)+duration)%duration;
     for(let bounce=0;bounce<TREE_CYCLE.bounces.length;bounce++){
       if(elapsed<TREE_CYCLE.bounces[bounce])return {phase:'bounce',bounce,phaseProgress:elapsed/TREE_CYCLE.bounces[bounce],progress:0,opacity:0,iteration};
       elapsed-=TREE_CYCLE.bounces[bounce];
     }
-    for(const phase of ['reveal','hold','vanish','drop']){
+    for(const phase of phases){
       if(elapsed<TREE_CYCLE[phase]){
         const phaseProgress=elapsed/TREE_CYCLE[phase];
-        return {phase,phaseProgress,iteration,progress:phase==='reveal'?ease(phaseProgress):phase==='drop'?0:1,opacity:phase==='drop'?0:phase==='vanish'?1-ease(phaseProgress):1};
+        return {phase,phaseProgress,iteration,progress:phase==='reveal'?ease(phaseProgress):['gather','launch','drop'].includes(phase)?0:1,opacity:phase==='drop'?0:phase==='vanish'?1-ease(phaseProgress):1};
       }
       elapsed-=TREE_CYCLE[phase];
     }
@@ -45,22 +47,26 @@
     const {w,treeHeight:H,base,top,yaw}=geometry,cx=geometry.cx??w*.5,raw=cycle.phaseProgress||0,p=cycle.phase==='reveal'?cycle.progress:raw;
     const floor=base+H*.025,ground=floor-(w<=700?14:17),spread=Math.min(H*.28,w*.25);
     const groundX=index=>cx+(starSeed(index*11+3)*2-1)*spread*.78;
-    const spiral=u=>{
-      const height=.025+u*.96,angle=height*Math.PI*8.2+.7,radius=Math.pow(1-height,.88)*.348+.005;
-      const x=Math.cos(angle)*radius,z=Math.sin(angle)*radius;
-      return particleScene.project({x,y:height,z},geometry,yaw);
-    };
+    const spiral=u=>particleScene.project(particleScene.ribbonPoint(u),geometry,yaw);
     const start=spiral(0),end=spiral(1);
     if(cycle.phase==='bounce'){
       const anchors=[groundX(cycle.iteration),cx+(starSeed(cycle.iteration*17+5)*2-1)*spread,cx+(starSeed(cycle.iteration*17+9)*2-1)*spread,cx+(start.x-cx)*(gentle?.28:1)];
       const lift=H*(.115+starSeed(cycle.iteration*7+cycle.bounce+2)*.09)*(gentle?.3:1)*4*p*(1-p);
       const impact=Math.pow(Math.abs(2*p-1),16),stretch=Math.sin(p*Math.PI);
-      return {x:anchors[cycle.bounce]+(anchors[cycle.bounce+1]-anchors[cycle.bounce])*p,y:ground-lift,angle:gentle?0:Math.sin(p*Math.PI)*(cycle.bounce%2?-48:48),scaleX:1+.09*impact-.025*stretch,scaleY:1-.12*impact+.045*stretch,shadow:1-clamp(lift/(H*.25),0,.8),floor,impactX:anchors[cycle.bounce],pulse:cycle.iteration===0&&cycle.bounce===0?0:clamp(1-p/.25,0,1)};
+      const docking=cycle.bounce===2?(start.y-ground)*p:0;
+      return {x:anchors[cycle.bounce]+(anchors[cycle.bounce+1]-anchors[cycle.bounce])*p,y:ground+docking-lift,angle:gentle?0:Math.sin(p*Math.PI)*(cycle.bounce%2?-48:48),scaleX:1+.09*impact-.025*stretch,scaleY:1-.12*impact+.045*stretch,shadow:1-clamp(lift/(H*.25),0,.8),floor:floor+docking,impactX:anchors[cycle.bounce],pulse:cycle.iteration===0&&cycle.bounce===0?0:clamp(1-p/.25,0,1)};
+    }
+    if(cycle.phase==='gather'){
+      const release=clamp(1-raw/.10,0,1);
+      return {x:start.x,y:start.y,angle:0,scaleX:1+.09*release,scaleY:1-.12*release,shadow:1,floor:floor+start.y-ground,pulse:0};
+    }
+    if(cycle.phase==='launch'){
+      const lift=ease(raw);
+      return {x:start.x,y:start.y,angle:0,scaleX:1,scaleY:1,shadow:1-lift,floor:floor+start.y-ground,pulse:0};
     }
     if(cycle.phase==='reveal'){
-      const q=spiral(p),envelope=gentle?.28:1;
-      const release=clamp(1-raw/.04,0,1);
-      return {x:cx+(q.x+(cx-end.x)*p-cx)*envelope,y:q.y+(ground-start.y)*(1-p)+(top-end.y)*p,angle:gentle?0:p*1440,scaleX:1+.09*release,scaleY:1-.12*release,shadow:clamp(1-p*5,0,1),floor,impactX:cx+(start.x-cx)*envelope,pulse:clamp(1-raw/.07,0,1)};
+      const q=spiral(p);
+      return {x:q.x,y:q.y,angle:gentle?0:p*1440,scaleX:1,scaleY:1,shadow:0,floor,pulse:0};
     }
     if(cycle.phase==='drop'){
       return {x:cx+(groundX(cycle.iteration+1)-cx)*ease(p),y:top+(ground-top)*p*p,angle:gentle?0:p*360,scaleX:1,scaleY:1,shadow:p*p*p,floor,pulse:0};
@@ -102,12 +108,6 @@
       if(complete)glyph.ink.removeAttribute('mask');
       else glyph.ink.setAttribute('mask',`url(#${glyph.mask})`);
     }
-  }
-
-  function treeVisibility(height) {
-    if (treeCycle.phase !== 'reveal') return treeCycle.opacity;
-    const alpha = clamp((treeCycle.progress * 1.08 - height) / .08, 0, 1);
-    return alpha * alpha * (3 - 2 * alpha) * treeCycle.opacity;
   }
 
   function updateTreeCycle() {
@@ -253,7 +253,7 @@
     }
   }
   function drawStarTrail(){
-    if(reducedMotion||!['bounce','reveal','drop'].includes(treeCycle.phase))return;
+    if(reducedMotion||!['bounce','launch','reveal','drop'].includes(treeCycle.phase))return;
     for(let i=1;i<=7;i++){
       const progress=treeCycle.phaseProgress-i*(treeCycle.phase==='reveal'?.009:.025);
       if(progress<0)continue;

@@ -57,11 +57,11 @@
         p.x+=sin(seed*113.0+time*.7)*.0016;
         p.z+=cos(seed*91.0+time*.6)*.0016;
         energy=1.15+.55*pow(.5+.5*sin(time*1.25+seed*173.0),3.0);
-        if(uTransition.x>2.5)energy+=exp(-pow((uTransition.y-.82)/.16,2.0))*.65;
+        if(uTransition.x>2.5 && uTransition.x<3.5)energy+=exp(-pow((uTransition.y-.82)/.16,2.0))*.65;
         if(kind>.5 && kind<1.5) {
           vColor=mix(vec3(1.0,.38,.68),vec3(1.0,.91,.95),fract(seed*31.0));
           energy=1.08+.28*sin(time*2.0+seed*23.0);
-          if(uTransition.x>2.5)energy+=exp(-pow((uTransition.y-.86)/.14,2.0));
+          if(uTransition.x>2.5 && uTransition.x<3.5)energy+=exp(-pow((uTransition.y-.86)/.14,2.0));
         }
         if(kind>3.5) {
           energy=pow(max(0.0,sin(time*.95+seed*107.0)),12.0)*1.9+.025;
@@ -102,7 +102,7 @@
           energy*=1.0+exp(-uTransition.y*22.0)*1.4;
         } else if(uTransition.x>1.5 && uTransition.x<2.5) {
           q=groundPoint;formed=0.0;
-        } else if(uTransition.x>2.5) {
+        } else if(uTransition.x>2.5 && uTransition.x<3.5) {
           float delay=hash(seed*21.7+4.0)*.09;
           float t=clamp((uTransition.y-delay)/(1.0-delay),0.0,1.0),s=1.0-t;
           float az=hash(seed*71.9+3.0)*6.2831853,v=hash(seed*41.3+5.0)*2.0-1.0;
@@ -124,6 +124,15 @@
         alpha*=mix(scatteredWeight,1.0,formed);
         vColor=mix(vec3(1.0,.40,.72),vColor,formed);
         if(kind>3.5) {energy*=.4+pow(max(0.0,sin(time*.95+seed*107.0)),12.0);}
+        if(kind>.5 && kind<1.5){
+          if(uTransition.x>2.5 && uTransition.x<3.5)alpha*=1.0-formed;
+          else if(uTransition.x>3.5){
+            float head=.025+progress*.975;
+            alpha*=1.0-smoothstep(head+.002,head+.012,aPosition.y);
+            if(uTransition.x>4.5)alpha*=smoothstep(0.0,1.0,uTransition.y);
+            energy+=exp(-pow((aPosition.y-head)/.018,2.0))*1.8;
+          }
+        }
       }
       float perspective=3.4/(3.4-q.z);
       vec2 pixel=vec2(uQuality.y,base-H*.5)+vec2(q.x,-(q.y-.5)+q.z*.16)*H*perspective;
@@ -175,6 +184,12 @@
       canvas.addEventListener('webglcontextrestored',()=>{this.initialize();this.resize(this.width,this.height);this.lost=false;});
     }
     budget(width) { return width<=700?(navigator.hardwareConcurrency<=4?16000:28000):52000; }
+    ribbonPoint(progress) {
+      const y=.025+progress*.975,angle=y*Math.PI*8.2+.7;
+      const t=Math.max(0,Math.min(1,(y-.955)/.045)),taper=1-t*t*(3-2*t);
+      const radius=(Math.pow(Math.max(0,1-y),.88)*.348+.005)*taper;
+      return {x:Math.cos(angle)*radius,y,z:Math.sin(angle)*radius};
+    }
     build(count) {
       const points=[];
       let seed=4012;
@@ -190,10 +205,11 @@
       }
       const ribbonCount=Math.round(count*.16);
       for(let n=0;n<ribbonCount;n++) {
-        const y=.025+(1-Math.sqrt(1-n/ribbonCount))*.96;
+        const point=this.ribbonPoint(1-Math.sqrt(1-n/ribbonCount)),y=point.y;
         const a=y*Math.PI*8.2+.7;
         const spread=(rand()-.5)*.012;
-        const r=Math.pow(1-y,.88)*.348+.005+spread;
+        const t=Math.max(0,Math.min(1,(y-.955)/.045)),taper=1-t*t*(3-2*t);
+        const r=Math.hypot(point.x,point.z)+spread*taper;
         push(Math.cos(a)*r,y+(rand()-.5)*.009,Math.sin(a)*r,2.5+rand()*4.2,1);
       }
       const groundCount=Math.round(count*.12);
@@ -275,7 +291,7 @@
         q=this.ballistic(origin,velocity,t);formed=1-smooth(0,1,cycle.phaseProgress);flight=(1-smooth(hit,hit+.30,t))*.95;
       } else if(['bounce','drop'].includes(cycle.phase)) {
         q=ground;formed=0;
-      } else if(cycle.phase==='reveal') {
+      } else if(cycle.phase==='gather') {
         const delay=hash(seed*21.7+4)*.09,t=clamp(((cycle.phaseProgress??cycle.progress)-delay)/(1-delay)),s=1-t;
         const az=hash(seed*71.9+3)*TAU,v=hash(seed*41.3+5)*2-1,radius=.30+.40*hash(seed*33.1),horizontal=Math.sqrt(Math.max(0,1-v*v));
         const approach={x:Math.cos(az)*horizontal*radius,y:v*radius,z:Math.sin(az)*horizontal*radius};
@@ -287,6 +303,15 @@
       }
       return {point:q,formed,flight};
     }
+    ribbonVisibility(height,formed,cycle) {
+      const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+      if(cycle.phase==='gather')return 1-formed;
+      if(cycle.phase==='launch'||cycle.phase==='reveal'){
+        const head=.025+(cycle.phase==='reveal'?cycle.progress:0)*.975;
+        return (1-smooth(head+.002,head+.012,height))*(cycle.phase==='launch'?smooth(0,1,cycle.phaseProgress):1);
+      }
+      return 1;
+    }
     draw(scene,cycle,gentle=false) {
       if(this.lost)return;
       if(this.canvas.dataset.phase!==cycle.phase)this.canvas.dataset.phase=cycle.phase;
@@ -297,7 +322,7 @@
       gl.uniform4f(u.uScene,scene.treeHeight,scene.base,cycle.progress,cycle.opacity);
       gl.uniform4f(u.uMotion,gentle?0:scene.time,scene.yaw,0,scene.flare);
       gl.uniform2f(u.uQuality,this.dpr,scene.cx??scene.w*.5);
-      const mode=cycle.phase==='vanish'?1:['drop','bounce'].includes(cycle.phase)?2:cycle.phase==='reveal'?3:0;
+      const mode=cycle.phase==='vanish'?1:['drop','bounce'].includes(cycle.phase)?2:cycle.phase==='gather'?3:cycle.phase==='reveal'?4:cycle.phase==='launch'?5:0;
       gl.uniform2f(u.uTransition,mode,cycle.phaseProgress||0);
       gl.uniform2f(u.uOrigin,scene.scatterYaw??0,scene.scatterTime??0);
       gl.drawArrays(gl.POINTS,0,this.data.length/7);
@@ -319,6 +344,7 @@
         const size=Math.max(2,data[i+3]*scene.treeHeight/450*(motion?1.1+motion.formed*.4:1.5));
         c.globalAlpha=kind===2?.25:.45+.25*(.5+.5*Math.sin((gentle?0:scene.time)+data[i+4]*23));
         if(motion){const seed=data[i+4],group=Math.floor(hash(seed*19.13+1.7)*13),weight=(.32+.68*Math.pow(hash(seed*77.3+2),1.4))*(.65+.35*hash(group*4.31));c.globalAlpha*=weight+(1-weight)*motion.formed;}
+        if(kind===1)c.globalAlpha*=this.ribbonVisibility(y,motion.formed,cycle);
         c.drawImage(this.texture,q.x-size*.5,q.y-size*.5,size,size);
       }
       c.globalAlpha=1;c.globalCompositeOperation='source-over';
