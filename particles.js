@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
+  const hash=n=>{const v=Math.sin(n)*43758.5453;return v-Math.floor(v);};
   const VERTEX = `
     precision highp float;
     attribute vec3 aPosition;
@@ -10,19 +11,38 @@
     uniform vec4 uMotion;
     uniform vec2 uQuality;
     uniform vec2 uTransition;
+    uniform vec2 uOrigin;
     varying vec3 vColor;
     varying float vAlpha;
     varying float vSpark;
     varying float vStreak;
     varying vec2 vAxis;
     float hash(float n) { return fract(sin(n)*43758.5453); }
-    vec3 landing(float seed) {
-      float across=hash(seed*321.3+7.0), depth=hash(seed*913.1+3.0);
-      float z=mix(-.85,.72,depth), perspective=3.4/(3.4-z);
-      float px=uResolution.x*.5+(across-.5)*uResolution.x*.95*mix(.65,1.0,depth);
-      float py=mix(uScene.y-uScene.x*.30,uResolution.y-62.0,pow(depth,.72));
-      float y=.5+z*.16-(py-uScene.y+uScene.x*.5)/(uScene.x*perspective);
-      return vec3((px-uQuality.y)/(uScene.x*perspective),y,z);
+    vec3 burstOrigin(vec3 p,float seed) {
+      p.x+=sin(seed*113.0+uOrigin.y*.7)*.0016;
+      p.z+=cos(seed*91.0+uOrigin.y*.6)*.0016;
+      float c=cos(uOrigin.x),s=sin(uOrigin.x);
+      return vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);
+    }
+    vec3 impulse(float seed,float height) {
+      float group=floor(hash(seed*19.13+1.7)*13.0);
+      float angle=hash(group*7.31+2.1)*6.2831853+(hash(seed*31.1)-.5)*1.25+uOrigin.x*.37;
+      float speed=(.38+1.12*pow(hash(seed*11.7+5.0),.65))*(.70+.35*hash(group*13.7));
+      float spread=clamp(uResolution.x/uScene.x*.65,.62,1.25);
+      return vec3(cos(angle)*speed*spread,.08+.88*hash(seed*91.7)+(height-.45)*.45,sin(angle)*speed*.66-.08);
+    }
+    float collisionTime(vec3 origin,vec3 velocity) {
+      return (velocity.y+sqrt(velocity.y*velocity.y+6.2*(origin.y+.024)))/3.1;
+    }
+    vec3 ballistic(vec3 origin,vec3 velocity,float time) {
+      float hit=collisionTime(origin,velocity);
+      if(time<hit)return origin+velocity*time-vec3(0.0,1.55*time*time,0.0);
+      float rest=time-hit,slide=.18*(1.0-exp(-rest*5.0));
+      return vec3(origin.x+velocity.x*(hit+slide),-.024+abs(sin(rest*10.0))*exp(-rest*9.0)*.02,origin.z+velocity.z*(hit+slide));
+    }
+    vec3 landing(vec3 p,float seed) {
+      vec3 origin=burstOrigin(p,seed);
+      return ballistic(origin,impulse(seed,p.y),2.35);
     }
     void main() {
       float time=uMotion.x, yaw=uMotion.y, flare=uMotion.w;
@@ -37,11 +57,11 @@
         p.x+=sin(seed*113.0+time*.7)*.0016;
         p.z+=cos(seed*91.0+time*.6)*.0016;
         energy=1.15+.55*pow(.5+.5*sin(time*1.25+seed*173.0),3.0);
-        energy+=exp(-pow((progress-aPosition.y)/.04,2.0))*1.5;
+        if(uTransition.x>2.5)energy+=exp(-pow((uTransition.y-.82)/.16,2.0))*.65;
         if(kind>.5 && kind<1.5) {
           vColor=mix(vec3(1.0,.38,.68),vec3(1.0,.91,.95),fract(seed*31.0));
           energy=1.08+.28*sin(time*2.0+seed*23.0);
-          energy+=exp(-pow((progress-aPosition.y)/.06,2.0))*1.8;
+          if(uTransition.x>2.5)energy+=exp(-pow((uTransition.y-.86)/.14,2.0));
         }
         if(kind>3.5) {
           energy=pow(max(0.0,sin(time*.95+seed*107.0)),12.0)*1.9+.025;
@@ -53,6 +73,12 @@
         alpha=.24+.38*opacity;
         energy=.58+.42*sin(seed*79.0+time*.65);
         vColor=mix(vec3(.69,.33,.64),vec3(1.0,.70,.85),fract(seed*91.0));
+        if(uTransition.x>.5 && uTransition.x<1.5){
+          float wave=clamp(uTransition.y/.28,0.0,1.0);
+          p.xz*=1.0+wave*3.5;
+          alpha*=1.0-smoothstep(.08,.28,uTransition.y);
+          energy*=2.2;
+        }
       } else {
         float y=fract(p.y+time*.026);
         float angle=seed*93.0+time*.12;
@@ -65,40 +91,37 @@
       vec3 q=vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);
       float formed=1.0;
       if(kind<1.5 || kind>3.5) {
-        vec3 tree=q, groundPoint=landing(seed);
-        groundPoint.x+=sin(time*.45+seed*71.0)*.002;
-        groundPoint.y+=sin(time*.65+seed*103.0)*.001;
+        vec3 tree=q, origin=burstOrigin(aPosition,seed), velocity=impulse(seed,aPosition.y);
+        vec3 groundPoint=landing(aPosition,seed);
         if(uTransition.x>.5 && uTransition.x<1.5) {
-          float delay=seed*.12;
-          float t=clamp((uTransition.y-delay)/(1.0-delay),0.0,1.0);
-          float outward=1.0-pow(1.0-t,3.0);
-          q=mix(tree,groundPoint,outward);
-          q.y=mix(tree.y,groundPoint.y,t*t)+sin(t*3.14159265)*(.22+seed*.35);
-          q.x+=sin(t*3.14159265)*sin(seed*93.0)*.12;
-          q.z+=sin(t*3.14159265)*cos(seed*79.0)*.10;
-          formed=1.0-t;vStreak=sin(t*3.14159265)*.85;
-          vAxis=normalize(vec2(groundPoint.x-tree.x,tree.y-groundPoint.y)+vec2(.0001));
+          float t=uTransition.y*2.35,hit=collisionTime(origin,velocity);
+          q=ballistic(origin,velocity,t);
+          formed=1.0-smoothstep(0.0,1.0,uTransition.y);
+          vStreak=(1.0-smoothstep(hit,hit+.30,t))*.95;
+          vAxis=normalize(vec2(velocity.x,-velocity.y+3.1*min(t,hit))+vec2(.0001));
+          energy*=1.0+exp(-uTransition.y*22.0)*1.4;
         } else if(uTransition.x>1.5 && uTransition.x<2.5) {
           q=groundPoint;formed=0.0;
         } else if(uTransition.x>2.5) {
-          float duration=.30+clamp(aPosition.y,0.0,1.0)*.14;
-          float delay=min(aPosition.y*.54+seed*.04,1.0-duration);
-          float t=clamp((uTransition.y-delay)/duration,0.0,1.0);
-          float flow=t*t*(3.0-2.0*t);
-          float angle=sin(t*3.14159265)*(1.8+seed*1.8);
-          q=mix(groundPoint,tree,flow);
-          q.xz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*q.xz;
-          q.y+=sin(t*3.14159265)*(.06+aPosition.y*.12);
-          formed=flow;vStreak=sin(t*3.14159265)*.65;
-          vAxis=normalize(vec2(tree.x-groundPoint.x,groundPoint.y-tree.y)+vec2(.0001));
+          float delay=hash(seed*21.7+4.0)*.09;
+          float t=clamp((uTransition.y-delay)/(1.0-delay),0.0,1.0),s=1.0-t;
+          float az=hash(seed*71.9+3.0)*6.2831853,v=hash(seed*41.3+5.0)*2.0-1.0;
+          float radius=.30+.40*hash(seed*33.1),horizontal=sqrt(max(0.0,1.0-v*v));
+          vec3 approach=vec3(cos(az)*horizontal,v,sin(az)*horizontal)*radius;
+          vec2 tangent=normalize(vec2(-groundPoint.z,groundPoint.x)+vec2(.0001))*(hash(seed*67.0)-.5)*.70;
+          vec3 controlA=vec3(groundPoint.x*.90+tangent.x,tree.y+.45+.25*hash(seed*9.3),groundPoint.z*.90+tangent.y);
+          vec3 controlB=tree+approach;
+          q=s*s*s*groundPoint+3.0*s*s*t*controlA+3.0*s*t*t*controlB+t*t*t*tree;
+          vec3 direction=3.0*s*s*(controlA-groundPoint)+6.0*s*t*(controlB-controlA)+3.0*t*t*(tree-controlB);
+          formed=t*t*(3.0-2.0*t);vStreak=sin(t*3.14159265)*.90;
+          vAxis=normalize(vec2(direction.x,-direction.y)+vec2(.0001));
         }
         float groundEnergy=.96+.32*pow(.5+.5*sin(time*1.1+seed*173.0),3.0);
         energy=mix(groundEnergy,energy,formed);
         alpha=mix(.90,1.0,formed);
-        float across=hash(seed*321.3+7.0), floorDepth=hash(seed*913.1+3.0);
-        float carpetFade=smoothstep(0.0,.10,across)*(1.0-smoothstep(.90,1.0,across));
-        carpetFade*=smoothstep(0.0,.10,floorDepth)*(1.0-smoothstep(.85,1.0,floorDepth));
-        alpha*=mix(carpetFade,1.0,formed);
+        float group=floor(hash(seed*19.13+1.7)*13.0);
+        float scatteredWeight=(.32+.68*pow(hash(seed*77.3+2.0),1.4))*(.65+.35*hash(group*4.31));
+        alpha*=mix(scatteredWeight,1.0,formed);
         vColor=mix(vec3(1.0,.40,.72),vColor,formed);
         if(kind>3.5) {energy*=.4+pow(max(0.0,sin(time*.95+seed*107.0)),12.0);}
       }
@@ -108,7 +131,7 @@
       float depth=.34+.66*smoothstep(-.35,.35,q.z);
       if(kind<1.5 || kind>3.5)depth=mix(.80,depth,formed);
       vAlpha=alpha*energy*depth*(1.0+flare*.65)*(1.0+vStreak*.8);
-      gl_PointSize=clamp(aMeta.x*uQuality.x*H/450.0*perspective*mix(.94,1.0,formed)*(1.0+vStreak*.65),1.0,38.0*uQuality.x);
+      gl_PointSize=clamp(aMeta.x*uQuality.x*H/450.0*perspective*mix(1.08,1.0,formed)*(1.0+vStreak*.65),1.0,38.0*uQuality.x);
     }
   `;
   const FRAGMENT = `
@@ -198,7 +221,7 @@
       for(const [name,size,offset] of [['aPosition',3,0],['aMeta',4,12]]) {
         const location=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,28,offset);
       }
-      this.uniforms={};for(const name of ['uResolution','uScene','uMotion','uQuality','uTransition'])this.uniforms[name]=gl.getUniformLocation(program,name);
+      this.uniforms={};for(const name of ['uResolution','uScene','uMotion','uQuality','uTransition','uOrigin'])this.uniforms[name]=gl.getUniformLocation(program,name);
       gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
       gl.clearColor(0,0,0,0);
     }
@@ -220,31 +243,47 @@
       const perspective=3.4/(3.4-z),H=scene.treeHeight;
       return {x:(scene.cx??scene.w*.5)+x*H*perspective,y:scene.base-H*.5+(-(point.y-.5)+z*.16)*H*perspective,z};
     }
-    landing(seed,scene) {
-      const fract=n=>n-Math.floor(n),hash=n=>fract(Math.sin(n)*43758.5453);
-      const across=hash(seed*321.3+7),depth=hash(seed*913.1+3);
-      const z=-.85+1.57*depth,perspective=3.4/(3.4-z),H=scene.treeHeight;
-      const px=scene.w*.5+(across-.5)*scene.w*.95*(.65+.35*depth),py=scene.base-H*.30+(scene.h-62-scene.base+H*.30)*Math.pow(depth,.72);
-      return {x:(px-(scene.cx??scene.w*.5))/(H*perspective)+Math.sin(scene.time*.45+seed*71)*.002,y:.5+z*.16-(py-scene.base+H*.5)/(H*perspective)+Math.sin(scene.time*.65+seed*103)*.001,z};
+    burstOrigin(point,seed,scene) {
+      const time=scene.scatterTime??scene.time,yaw=scene.scatterYaw??scene.yaw;
+      const x=point.x+Math.sin(seed*113+time*.7)*.0016,z=point.z+Math.cos(seed*91+time*.6)*.0016;
+      return {x:x*Math.cos(yaw)-z*Math.sin(yaw),y:point.y,z:x*Math.sin(yaw)+z*Math.cos(yaw)};
+    }
+    impulse(seed,height,scene) {
+      const group=Math.floor(hash(seed*19.13+1.7)*13),yaw=scene.scatterYaw??scene.yaw;
+      const angle=hash(group*7.31+2.1)*TAU+(hash(seed*31.1)-.5)*1.25+yaw*.37;
+      const speed=(.38+1.12*Math.pow(hash(seed*11.7+5),.65))*(.70+.35*hash(group*13.7));
+      const spread=Math.max(.62,Math.min(1.25,scene.w/scene.treeHeight*.65));
+      return {x:Math.cos(angle)*speed*spread,y:.08+.88*hash(seed*91.7)+(height-.45)*.45,z:Math.sin(angle)*speed*.66-.08};
+    }
+    collisionTime(origin,velocity) { return (velocity.y+Math.sqrt(velocity.y*velocity.y+6.2*(origin.y+.024)))/3.1; }
+    ballistic(origin,velocity,time) {
+      const hit=this.collisionTime(origin,velocity);
+      if(time<hit)return {x:origin.x+velocity.x*time,y:origin.y+velocity.y*time-1.55*time*time,z:origin.z+velocity.z*time};
+      const rest=time-hit,slide=.18*(1-Math.exp(-rest*5));
+      return {x:origin.x+velocity.x*(hit+slide),y:-.024+Math.abs(Math.sin(rest*10))*Math.exp(-rest*9)*.02,z:origin.z+velocity.z*(hit+slide)};
+    }
+    landing(point,seed,scene) {
+      return this.ballistic(this.burstOrigin(point,seed,scene),this.impulse(seed,point.y,scene),2.35);
     }
     transitionPoint(point,seed,scene,cycle) {
-      const clamp=n=>Math.max(0,Math.min(1,n)),mix=(a,b,t)=>a+(b-a)*t;
-      const c=Math.cos(scene.yaw),s=Math.sin(scene.yaw);
-      const x=point.x+Math.sin(seed*113+scene.time*.7)*.0016,z=point.z+Math.cos(seed*91+scene.time*.6)*.0016;
-      const tree={x:x*c-z*s,y:point.y,z:x*s+z*c},ground=this.landing(seed,scene);
+      const clamp=n=>Math.max(0,Math.min(1,n)),smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t);};
+      const tree=this.burstOrigin(point,seed,{...scene,scatterYaw:scene.yaw,scatterTime:scene.time});
+      const origin=this.burstOrigin(point,seed,scene),velocity=this.impulse(seed,point.y,scene),ground=this.landing(point,seed,scene);
       let q={...tree},formed=1,flight=0;
       if(cycle.phase==='vanish') {
-        const delay=seed*.12,t=clamp((cycle.phaseProgress-delay)/(1-delay)),outward=1-Math.pow(1-t,3),arc=Math.sin(t*Math.PI);
-        q={x:mix(tree.x,ground.x,outward)+arc*Math.sin(seed*93)*.12,y:mix(tree.y,ground.y,t*t)+arc*(.22+seed*.35),z:mix(tree.z,ground.z,outward)+arc*Math.cos(seed*79)*.10};
-        formed=1-t;flight=arc*.85;
+        const t=cycle.phaseProgress*2.35,hit=this.collisionTime(origin,velocity);
+        q=this.ballistic(origin,velocity,t);formed=1-smooth(0,1,cycle.phaseProgress);flight=(1-smooth(hit,hit+.30,t))*.95;
       } else if(['bounce','drop'].includes(cycle.phase)) {
         q=ground;formed=0;
       } else if(cycle.phase==='reveal') {
-        const duration=.30+clamp(point.y)*.14,delay=Math.min(point.y*.54+seed*.04,1-duration);
-        const t=clamp((cycle.progress-delay)/duration),flow=t*t*(3-2*t),arc=Math.sin(t*Math.PI),angle=arc*(1.8+seed*1.8);
-        const x=mix(ground.x,tree.x,flow),z=mix(ground.z,tree.z,flow);
-        q={x:Math.cos(angle)*x+Math.sin(angle)*z,y:mix(ground.y,tree.y,flow)+arc*(.06+point.y*.12),z:-Math.sin(angle)*x+Math.cos(angle)*z};
-        formed=flow;flight=arc*.65;
+        const delay=hash(seed*21.7+4)*.09,t=clamp(((cycle.phaseProgress??cycle.progress)-delay)/(1-delay)),s=1-t;
+        const az=hash(seed*71.9+3)*TAU,v=hash(seed*41.3+5)*2-1,radius=.30+.40*hash(seed*33.1),horizontal=Math.sqrt(Math.max(0,1-v*v));
+        const approach={x:Math.cos(az)*horizontal*radius,y:v*radius,z:Math.sin(az)*horizontal*radius};
+        const tangentX=-ground.z+.0001,tangentZ=ground.x+.0001,length=Math.hypot(tangentX,tangentZ),turn=(hash(seed*67)-.5)*.70;
+        const a={x:ground.x*.9+tangentX/length*turn,y:tree.y+.45+.25*hash(seed*9.3),z:ground.z*.9+tangentZ/length*turn};
+        const b={x:tree.x+approach.x,y:tree.y+approach.y,z:tree.z+approach.z};
+        for(const key of ['x','y','z'])q[key]=s*s*s*ground[key]+3*s*s*t*a[key]+3*s*t*t*b[key]+t*t*t*tree[key];
+        formed=t*t*(3-2*t);flight=Math.sin(t*Math.PI)*.90;
       }
       return {point:q,formed,flight};
     }
@@ -259,7 +298,8 @@
       gl.uniform4f(u.uMotion,gentle?0:scene.time,scene.yaw,0,scene.flare);
       gl.uniform2f(u.uQuality,this.dpr,scene.cx??scene.w*.5);
       const mode=cycle.phase==='vanish'?1:['drop','bounce'].includes(cycle.phase)?2:cycle.phase==='reveal'?3:0;
-      gl.uniform2f(u.uTransition,mode,cycle.phase==='reveal'?cycle.progress:cycle.phaseProgress||0);
+      gl.uniform2f(u.uTransition,mode,cycle.phaseProgress||0);
+      gl.uniform2f(u.uOrigin,scene.scatterYaw??0,scene.scatterTime??0);
       gl.drawArrays(gl.POINTS,0,this.data.length/7);
     }
     makeTexture() {
@@ -278,6 +318,7 @@
         const q=this.project(motion?motion.point:{x:data[i],y,z:data[i+2]},scene,motion?0:scene.yaw);
         const size=Math.max(2,data[i+3]*scene.treeHeight/450*(motion?1.1+motion.formed*.4:1.5));
         c.globalAlpha=kind===2?.25:.45+.25*(.5+.5*Math.sin((gentle?0:scene.time)+data[i+4]*23));
+        if(motion){const seed=data[i+4],group=Math.floor(hash(seed*19.13+1.7)*13),weight=(.32+.68*Math.pow(hash(seed*77.3+2),1.4))*(.65+.35*hash(group*4.31));c.globalAlpha*=weight+(1-weight)*motion.formed;}
         c.drawImage(this.texture,q.x-size*.5,q.y-size*.5,size,size);
       }
       c.globalAlpha=1;c.globalCompositeOperation='source-over';

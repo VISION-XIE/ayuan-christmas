@@ -14,10 +14,10 @@
   const choose = (list) => list[Math.floor(Math.random() * list.length)];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const TAU = Math.PI * 2;
-  const state = { w: 0, h: 0, treeHeight: 0, base: 0, top: 0, snow: true, pointer: 0, yaw: 0, cos: 1, sin: 0, flare: 0, time: 0, treeTime: 0, lastFrame: 0, star: null };
-  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), reveal: 6, hold: 5, vanish: 4.8, drop: 1.05 });
+  const state = { scatterYaw:0, scatterTime:0, w: 0, h: 0, treeHeight: 0, base: 0, top: 0, snow: true, pointer: 0, yaw: 0, cos: 1, sin: 0, flare: 0, time: 0, treeTime: 0, lastFrame: 0, star: null };
+  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), reveal: 4.2, hold: 5, vanish: 3.8, drop: 1.05 });
   const previewBounceDuration=TREE_CYCLE.bounces.reduce((sum,duration)=>sum+duration,0);
-  const previewMoments=Object.freeze({scatter:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.46,floor:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.reveal*.60});
+  const previewMoments=Object.freeze({scatter:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.20,floor:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.reveal*.60});
   const ease = value => value * value * (3 - 2 * value);
   const starSeed = value => { const n=Math.sin(value*127.1+311.7)*43758.5453; return n-Math.floor(n); };
 
@@ -114,6 +114,7 @@
     const previousPhase=treeCycle.phase;
     treeCycle=getTreeCycle(previewMoments[previewScene]??state.treeTime,reducedMotion||completePreview);
     if(previousPhase==='reveal'&&treeCycle.phase==='hold')state.flare=1;
+    if(previousPhase==='hold'&&treeCycle.phase==='vanish'){state.scatterYaw=state.yaw;state.scatterTime=state.time;}
     updateTitleWriting();
     const pose=getStarPose(treeCycle,state,reducedMotion);state.star=pose;
     treeStar.style.transform=`translate3d(${pose.x.toFixed(2)}px,${pose.y.toFixed(2)}px,0) translate(-50%,-50%) rotate(${pose.angle.toFixed(2)}deg) scale(${pose.scaleX.toFixed(3)},${pose.scaleY.toFixed(3)})`;
