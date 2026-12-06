@@ -68,8 +68,10 @@
       const q=spiral(p);
       return {x:q.x,y:q.y,angle:gentle?0:p*1440,scaleX:1,scaleY:1,shadow:0,floor,pulse:0};
     }
-    if(cycle.phase==='drop'){
-      return {x:cx+(groundX(cycle.iteration+1)-cx)*ease(p),y:top+(ground-top)*p*p,angle:gentle?0:p*360,scaleX:1,scaleY:1,shadow:p*p*p,floor,pulse:0};
+    if(cycle.phase==='vanish'||cycle.phase==='drop'){
+      // Fall starts on the same frame as the particle burst; the later phase rests on the ground.
+      const fall=cycle.phase==='vanish'?clamp(raw*TREE_CYCLE.vanish/TREE_CYCLE.drop,0,1):1;
+      return {x:cx+(groundX(cycle.iteration+1)-cx)*ease(fall),y:top+(ground-top)*fall*fall,angle:gentle?0:fall*360,scaleX:1,scaleY:1,shadow:fall*fall*fall,floor,pulse:0};
     }
     return {x:cx,y:top,angle:0,scaleX:1,scaleY:1,shadow:0,floor,pulse:0};
   }
@@ -253,7 +255,8 @@
     }
   }
   function drawStarTrail(){
-    if(reducedMotion||!['bounce','launch','reveal','drop'].includes(treeCycle.phase))return;
+    if(reducedMotion||!['bounce','launch','reveal','vanish'].includes(treeCycle.phase))return;
+    if(treeCycle.phase==='vanish'&&treeCycle.phaseProgress>=TREE_CYCLE.drop/TREE_CYCLE.vanish)return;
     for(let i=1;i<=7;i++){
       const progress=treeCycle.phaseProgress-i*(treeCycle.phase==='reveal'?.009:.025);
       if(progress<0)continue;
