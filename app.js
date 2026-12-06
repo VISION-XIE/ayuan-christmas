@@ -119,10 +119,10 @@
   }
 
   const wishes = [
-    '阿源，圣诞快乐', '阿源，天天开心', '愿你所遇皆温柔', '所有美好都奔你而来',
-    '阿源，要一直闪闪发光', '愿你平安，也愿你尽兴', '你的心愿，星星都听见了',
-    '阿源，记得好好爱自己', '愿每个明天都有小惊喜', '愿你眼里有光，心里有爱',
-    '阿源，好运正在赶来', '愿这个冬天，有人陪你暖'
+    '源源，圣诞快乐', '源源，天天开心', '愿你所遇皆温柔', '所有美好都奔你而来',
+    '源源，要一直闪闪发光', '愿你平安，也愿你尽兴', '你的心愿，星星都听见了',
+    '源源，记得好好爱自己', '愿每个明天都有小惊喜', '愿你眼里有光，心里有爱',
+    '源源，好运正在赶来', '愿这个冬天，有人陪你暖'
   ];
   // Small, reusable light textures keep the scene crisp without expensive per-dot gradients.
   function glowTexture(color, core = false) {
@@ -608,10 +608,10 @@
   }
   function startWishes(){
     clearTimeout(wishTimer);clearTimeout(firstWishTimer);
-    showWish('阿源，圣诞快乐');
-    firstWishTimer=setTimeout(()=>{showWish('阿源，天天开心');queueWish();},5100);
+    showWish('源源，圣诞快乐');
+    firstWishTimer=setTimeout(()=>{showWish('源源，天天开心');queueWish();},5100);
   }
-  $('#tree-star').addEventListener('click',()=>{burst();showWish(choose(['阿源，愿所有期待都如约而至','阿源，你的每一天都值得被点亮','阿源，要一直开心呀']),true);});
+  $('#tree-star').addEventListener('click',()=>{burst();showWish(choose(['源源，愿所有期待都如约而至','源源，你的每一天都值得被点亮','源源，要一直开心呀']),true);});
 
   // Start when permitted, then recover inside a real gesture without losing manual pauses.
   function createChristmasMusic(audio, button, label) {
