@@ -15,35 +15,54 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const TAU = Math.PI * 2;
   const state = { scatterYaw:0, scatterTime:0, w: 0, h: 0, treeHeight: 0, base: 0, top: 0, snow: true, pointer: 0, yaw: 0, cos: 1, sin: 0, flare: 0, time: 0, treeTime: 0, lastFrame: 0, star: null };
-  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), gather:4.2, launch:.45, reveal: 4.2, hold: 5, vanish: 3.8, drop: 1.05 });
+  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), gather:4.2, launch:.45, reveal: 4.2, hold: 5, vanish: 3.8, fall: 1.05 });
   const previewBounceDuration=TREE_CYCLE.bounces.reduce((sum,duration)=>sum+duration,0);
   const previewRiseStart=previewBounceDuration+TREE_CYCLE.gather+TREE_CYCLE.launch;
-  const previewMoments=Object.freeze({scatter:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.20,floor:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.gather*.60,formed:previewBounceDuration+TREE_CYCLE.gather+TREE_CYCLE.launch*.5,rise:previewRiseStart+TREE_CYCLE.reveal*.50});
+  const previewMoments=Object.freeze({scatter:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.20,floor:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.97,rebound:previewRiseStart+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.fall+TREE_CYCLE.bounces[0]*.5,gather:previewBounceDuration+TREE_CYCLE.gather*.60,formed:previewBounceDuration+TREE_CYCLE.gather+TREE_CYCLE.launch*.5,rise:previewRiseStart+TREE_CYCLE.reveal*.50});
   const ease = value => value * value * (3 - 2 * value);
   const starSeed = value => { const n=Math.sin(value*127.1+311.7)*43758.5453; return n-Math.floor(n); };
 
   function getTreeCycle(seconds, staticScene = false) {
     if (staticScene) return { phase: 'hold', progress: 1, opacity: 1, phaseProgress: 0, iteration: 0 };
     const bounceDuration=TREE_CYCLE.bounces.reduce((sum,value)=>sum+value,0);
-    const phases=['gather','launch','reveal','hold','vanish','drop'];
-    const duration=bounceDuration+phases.reduce((sum,phase)=>sum+TREE_CYCLE[phase],0);
-    const iteration=Math.floor(Math.max(0,seconds)/duration);
-    let elapsed=((seconds%duration)+duration)%duration;
-    for(let bounce=0;bounce<TREE_CYCLE.bounces.length;bounce++){
-      if(elapsed<TREE_CYCLE.bounces[bounce])return {phase:'bounce',bounce,phaseProgress:elapsed/TREE_CYCLE.bounces[bounce],progress:0,opacity:0,iteration};
-      elapsed-=TREE_CYCLE.bounces[bounce];
+    const phases=['gather','launch','reveal','hold','vanish'];
+    const duration=phases.reduce((sum,phase)=>sum+TREE_CYCLE[phase],0);
+    let elapsed=Math.max(0,seconds);
+    // Opening bounces run once. Later bounces happen immediately after impact, inside the burst.
+    if(elapsed<bounceDuration){
+      for(let bounce=0;bounce<TREE_CYCLE.bounces.length;bounce++){
+        if(elapsed<TREE_CYCLE.bounces[bounce])return {phase:'bounce',bounce,phaseProgress:elapsed/TREE_CYCLE.bounces[bounce],progress:0,opacity:0,iteration:0};
+        elapsed-=TREE_CYCLE.bounces[bounce];
+      }
     }
+    elapsed=Math.max(0,seconds)-bounceDuration;
+    const iteration=Math.floor(elapsed/duration);
+    elapsed=((elapsed%duration)+duration)%duration;
     for(const phase of phases){
       if(elapsed<TREE_CYCLE[phase]){
         const phaseProgress=elapsed/TREE_CYCLE[phase];
-        return {phase,phaseProgress,iteration,progress:phase==='reveal'?ease(phaseProgress):['gather','launch','drop'].includes(phase)?0:1,opacity:phase==='drop'?0:phase==='vanish'?1-ease(phaseProgress):1};
+        return {phase,phaseProgress,iteration,progress:phase==='reveal'?ease(phaseProgress):['gather','launch'].includes(phase)?0:1,opacity:phase==='vanish'?1-ease(phaseProgress):1};
       }
       elapsed-=TREE_CYCLE[phase];
     }
-    return {phase:'bounce',bounce:0,phaseProgress:0,progress:0,opacity:0,iteration:iteration+1};
+    return {phase:'gather',phaseProgress:0,progress:0,opacity:1,iteration:iteration+1};
+  }
+
+  function getHeartMotion(cycle){
+    if(cycle.phase!=='vanish')return cycle;
+    let elapsed=cycle.phaseProgress*TREE_CYCLE.vanish;
+    if(elapsed<TREE_CYCLE.fall)return {...cycle,phase:'fall',phaseProgress:elapsed/TREE_CYCLE.fall};
+    elapsed-=TREE_CYCLE.fall;
+    for(let bounce=0;bounce<TREE_CYCLE.bounces.length;bounce++){
+      const duration=TREE_CYCLE.bounces[bounce];
+      if(elapsed<duration)return {...cycle,phase:'bounce',bounce,phaseProgress:elapsed/duration,iteration:cycle.iteration+1};
+      elapsed-=duration;
+    }
+    return {...cycle,phase:'landed',phaseProgress:clamp(elapsed/.16,0,1),iteration:cycle.iteration+1};
   }
 
   function getStarPose(cycle,geometry,gentle=false){
+    cycle=getHeartMotion(cycle);
     const {w,treeHeight:H,base,top,yaw}=geometry,cx=geometry.cx??w*.5,raw=cycle.phaseProgress||0,p=cycle.phase==='reveal'?cycle.progress:raw;
     const floor=base+H*.025,ground=floor-(w<=700?14:17),spread=Math.min(H*.28,w*.25);
     const groundX=index=>cx+(starSeed(index*11+3)*2-1)*spread*.78;
@@ -57,7 +76,7 @@
       return {x:anchors[cycle.bounce]+(anchors[cycle.bounce+1]-anchors[cycle.bounce])*p,y:ground+docking-lift,angle:gentle?0:Math.sin(p*Math.PI)*(cycle.bounce%2?-48:48),scaleX:1+.09*impact-.025*stretch,scaleY:1-.12*impact+.045*stretch,shadow:1-clamp(lift/(H*.25),0,.8),floor:floor+docking,impactX:anchors[cycle.bounce],pulse:cycle.iteration===0&&cycle.bounce===0?0:clamp(1-p/.25,0,1)};
     }
     if(cycle.phase==='gather'){
-      const release=clamp(1-raw/.10,0,1);
+      const release=cycle.iteration===0?clamp(1-raw/.10,0,1):0;
       return {x:start.x,y:start.y,angle:0,scaleX:1+.09*release,scaleY:1-.12*release,shadow:1,floor:floor+start.y-ground,pulse:0};
     }
     if(cycle.phase==='launch'){
@@ -68,10 +87,12 @@
       const q=spiral(p);
       return {x:q.x,y:q.y,angle:gentle?0:p*1440,scaleX:1,scaleY:1,shadow:0,floor,pulse:0};
     }
-    if(cycle.phase==='vanish'||cycle.phase==='drop'){
-      // Fall starts on the same frame as the particle burst; the later phase rests on the ground.
-      const fall=cycle.phase==='vanish'?clamp(raw*TREE_CYCLE.vanish/TREE_CYCLE.drop,0,1):1;
-      return {x:cx+(groundX(cycle.iteration+1)-cx)*ease(fall),y:top+(ground-top)*fall*fall,angle:gentle?0:fall*360,scaleX:1,scaleY:1,shadow:fall*fall*fall,floor,pulse:0};
+    if(cycle.phase==='fall'){
+      return {x:cx+(groundX(cycle.iteration+1)-cx)*ease(p),y:top+(ground-top)*p*p,angle:gentle?0:p*360,scaleX:1,scaleY:1,shadow:p*p*p,floor,pulse:0};
+    }
+    if(cycle.phase==='landed'){
+      const impact=1-raw;
+      return {x:start.x,y:start.y,angle:0,scaleX:1+.09*impact,scaleY:1-.12*impact,shadow:1,floor:floor+start.y-ground,pulse:impact*.5};
     }
     return {x:cx,y:top,angle:0,scaleX:1,scaleY:1,shadow:0,floor,pulse:0};
   }
@@ -255,12 +276,12 @@
     }
   }
   function drawStarTrail(){
-    if(reducedMotion||!['bounce','launch','reveal','vanish'].includes(treeCycle.phase))return;
-    if(treeCycle.phase==='vanish'&&treeCycle.phaseProgress>=TREE_CYCLE.drop/TREE_CYCLE.vanish)return;
+    const motion=getHeartMotion(treeCycle);
+    if(reducedMotion||!['bounce','launch','reveal','fall'].includes(motion.phase))return;
     for(let i=1;i<=7;i++){
-      const progress=treeCycle.phaseProgress-i*(treeCycle.phase==='reveal'?.009:.025);
+      const progress=motion.phaseProgress-i*(motion.phase==='reveal'?.009:.025);
       if(progress<0)continue;
-      const sample={...treeCycle,phaseProgress:progress,progress:treeCycle.phase==='reveal'?ease(progress):treeCycle.progress};
+      const sample={...motion,phaseProgress:progress,progress:motion.phase==='reveal'?ease(progress):motion.progress};
       const point=getStarPose(sample,state);
       sprite(lights.gold,point.x,point.y,4+(1-i/8)*7,(1-i/8)*.34);
     }
