@@ -9,26 +9,33 @@
     uniform vec4 uScene;
     uniform vec4 uMotion;
     uniform vec2 uQuality;
+    uniform vec2 uTransition;
     varying vec3 vColor;
     varying float vAlpha;
     varying float vSpark;
+    varying float vStreak;
+    varying vec2 vAxis;
+    float hash(float n) { return fract(sin(n)*43758.5453); }
+    vec3 landing(float seed) {
+      float across=hash(seed*321.3+7.0), depth=hash(seed*913.1+3.0);
+      float z=mix(-.85,.72,depth), perspective=3.4/(3.4-z);
+      float px=uResolution.x*.5+(across-.5)*uResolution.x*.95*mix(.65,1.0,depth);
+      float py=mix(uScene.y-uScene.x*.30,uResolution.y-62.0,pow(depth,.72));
+      float y=.5+z*.16-(py-uScene.y+uScene.x*.5)/(uScene.x*perspective);
+      return vec3((px-uQuality.y)/(uScene.x*perspective),y,z);
+    }
     void main() {
-      float time=uMotion.x, yaw=uMotion.y, dissolve=uMotion.z, flare=uMotion.w;
+      float time=uMotion.x, yaw=uMotion.y, flare=uMotion.w;
       float H=uScene.x, base=uScene.y, progress=uScene.z, opacity=uScene.w;
       float kind=aMeta.z, seed=aMeta.y;
       vec3 p=aPosition;
       float alpha=1.0, energy=1.0;
       vSpark=0.0;
+      vStreak=0.0;vAxis=vec2(0.0,1.0);
       vColor=mix(vec3(1.0,.20,.51),vec3(1.0,.72,.87),fract(seed*73.71));
       if(kind<1.5 || kind>3.5) {
-        float front=1.0-smoothstep(0.0,.17,progress-p.y);
-        float angle=front*1.65+dissolve*(1.0+seed*3.0);
-        p.xz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p.xz;
-        p.xz*=1.0+front*.16+dissolve*.9;
-        p.y+=dissolve*(seed-.35)*.35-front*.025;
         p.x+=sin(seed*113.0+time*.7)*.0016;
         p.z+=cos(seed*91.0+time*.6)*.0016;
-        alpha=(1.0-smoothstep(progress-.012,progress+.025,aPosition.y))*opacity;
         energy=1.15+.55*pow(.5+.5*sin(time*1.25+seed*173.0),3.0);
         energy+=exp(-pow((progress-aPosition.y)/.04,2.0))*1.5;
         if(kind>.5 && kind<1.5) {
@@ -56,12 +63,52 @@
       }
       float c=cos(yaw), s=sin(yaw);
       vec3 q=vec3(p.x*c-p.z*s,p.y,p.x*s+p.z*c);
+      float formed=1.0;
+      if(kind<1.5 || kind>3.5) {
+        vec3 tree=q, groundPoint=landing(seed);
+        groundPoint.x+=sin(time*.45+seed*71.0)*.002;
+        groundPoint.y+=sin(time*.65+seed*103.0)*.001;
+        if(uTransition.x>.5 && uTransition.x<1.5) {
+          float delay=seed*.12;
+          float t=clamp((uTransition.y-delay)/(1.0-delay),0.0,1.0);
+          float outward=1.0-pow(1.0-t,3.0);
+          q=mix(tree,groundPoint,outward);
+          q.y=mix(tree.y,groundPoint.y,t*t)+sin(t*3.14159265)*(.22+seed*.35);
+          q.x+=sin(t*3.14159265)*sin(seed*93.0)*.12;
+          q.z+=sin(t*3.14159265)*cos(seed*79.0)*.10;
+          formed=1.0-t;vStreak=sin(t*3.14159265)*.85;
+          vAxis=normalize(vec2(groundPoint.x-tree.x,tree.y-groundPoint.y)+vec2(.0001));
+        } else if(uTransition.x>1.5 && uTransition.x<2.5) {
+          q=groundPoint;formed=0.0;
+        } else if(uTransition.x>2.5) {
+          float duration=.30+clamp(aPosition.y,0.0,1.0)*.14;
+          float delay=min(aPosition.y*.54+seed*.04,1.0-duration);
+          float t=clamp((uTransition.y-delay)/duration,0.0,1.0);
+          float flow=t*t*(3.0-2.0*t);
+          float angle=sin(t*3.14159265)*(1.8+seed*1.8);
+          q=mix(groundPoint,tree,flow);
+          q.xz=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*q.xz;
+          q.y+=sin(t*3.14159265)*(.06+aPosition.y*.12);
+          formed=flow;vStreak=sin(t*3.14159265)*.65;
+          vAxis=normalize(vec2(tree.x-groundPoint.x,groundPoint.y-tree.y)+vec2(.0001));
+        }
+        float groundEnergy=.96+.32*pow(.5+.5*sin(time*1.1+seed*173.0),3.0);
+        energy=mix(groundEnergy,energy,formed);
+        alpha=mix(.90,1.0,formed);
+        float across=hash(seed*321.3+7.0), floorDepth=hash(seed*913.1+3.0);
+        float carpetFade=smoothstep(0.0,.10,across)*(1.0-smoothstep(.90,1.0,across));
+        carpetFade*=smoothstep(0.0,.10,floorDepth)*(1.0-smoothstep(.85,1.0,floorDepth));
+        alpha*=mix(carpetFade,1.0,formed);
+        vColor=mix(vec3(1.0,.40,.72),vColor,formed);
+        if(kind>3.5) {energy*=.4+pow(max(0.0,sin(time*.95+seed*107.0)),12.0);}
+      }
       float perspective=3.4/(3.4-q.z);
       vec2 pixel=vec2(uQuality.y,base-H*.5)+vec2(q.x,-(q.y-.5)+q.z*.16)*H*perspective;
       gl_Position=vec4(pixel.x/uResolution.x*2.0-1.0,1.0-pixel.y/uResolution.y*2.0,0.0,1.0);
       float depth=.34+.66*smoothstep(-.35,.35,q.z);
-      vAlpha=alpha*energy*depth*(1.0+flare*.65);
-      gl_PointSize=clamp(aMeta.x*uQuality.x*H/450.0*perspective,1.0,38.0*uQuality.x);
+      if(kind<1.5 || kind>3.5)depth=mix(.80,depth,formed);
+      vAlpha=alpha*energy*depth*(1.0+flare*.65)*(1.0+vStreak*.8);
+      gl_PointSize=clamp(aMeta.x*uQuality.x*H/450.0*perspective*mix(.94,1.0,formed)*(1.0+vStreak*.65),1.0,38.0*uQuality.x);
     }
   `;
   const FRAGMENT = `
@@ -69,8 +116,12 @@
     varying vec3 vColor;
     varying float vAlpha;
     varying float vSpark;
+    varying float vStreak;
+    varying vec2 vAxis;
     void main() {
       vec2 p=gl_PointCoord*2.0-1.0;
+      vec2 axis=normalize(vAxis);
+      p=vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x))*mix(1.0,2.2,vStreak));
       float r2=dot(p,p);
       if(r2>1.0)discard;
       float glow=exp(-r2*3.5)*.38+exp(-r2*12.0)*.95;
@@ -147,7 +198,7 @@
       for(const [name,size,offset] of [['aPosition',3,0],['aMeta',4,12]]) {
         const location=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,28,offset);
       }
-      this.uniforms={};for(const name of ['uResolution','uScene','uMotion','uQuality'])this.uniforms[name]=gl.getUniformLocation(program,name);
+      this.uniforms={};for(const name of ['uResolution','uScene','uMotion','uQuality','uTransition'])this.uniforms[name]=gl.getUniformLocation(program,name);
       gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
       gl.clearColor(0,0,0,0);
     }
@@ -169,15 +220,46 @@
       const perspective=3.4/(3.4-z),H=scene.treeHeight;
       return {x:(scene.cx??scene.w*.5)+x*H*perspective,y:scene.base-H*.5+(-(point.y-.5)+z*.16)*H*perspective,z};
     }
+    landing(seed,scene) {
+      const fract=n=>n-Math.floor(n),hash=n=>fract(Math.sin(n)*43758.5453);
+      const across=hash(seed*321.3+7),depth=hash(seed*913.1+3);
+      const z=-.85+1.57*depth,perspective=3.4/(3.4-z),H=scene.treeHeight;
+      const px=scene.w*.5+(across-.5)*scene.w*.95*(.65+.35*depth),py=scene.base-H*.30+(scene.h-62-scene.base+H*.30)*Math.pow(depth,.72);
+      return {x:(px-(scene.cx??scene.w*.5))/(H*perspective)+Math.sin(scene.time*.45+seed*71)*.002,y:.5+z*.16-(py-scene.base+H*.5)/(H*perspective)+Math.sin(scene.time*.65+seed*103)*.001,z};
+    }
+    transitionPoint(point,seed,scene,cycle) {
+      const clamp=n=>Math.max(0,Math.min(1,n)),mix=(a,b,t)=>a+(b-a)*t;
+      const c=Math.cos(scene.yaw),s=Math.sin(scene.yaw);
+      const x=point.x+Math.sin(seed*113+scene.time*.7)*.0016,z=point.z+Math.cos(seed*91+scene.time*.6)*.0016;
+      const tree={x:x*c-z*s,y:point.y,z:x*s+z*c},ground=this.landing(seed,scene);
+      let q={...tree},formed=1,flight=0;
+      if(cycle.phase==='vanish') {
+        const delay=seed*.12,t=clamp((cycle.phaseProgress-delay)/(1-delay)),outward=1-Math.pow(1-t,3),arc=Math.sin(t*Math.PI);
+        q={x:mix(tree.x,ground.x,outward)+arc*Math.sin(seed*93)*.12,y:mix(tree.y,ground.y,t*t)+arc*(.22+seed*.35),z:mix(tree.z,ground.z,outward)+arc*Math.cos(seed*79)*.10};
+        formed=1-t;flight=arc*.85;
+      } else if(['bounce','drop'].includes(cycle.phase)) {
+        q=ground;formed=0;
+      } else if(cycle.phase==='reveal') {
+        const duration=.30+clamp(point.y)*.14,delay=Math.min(point.y*.54+seed*.04,1-duration);
+        const t=clamp((cycle.progress-delay)/duration),flow=t*t*(3-2*t),arc=Math.sin(t*Math.PI),angle=arc*(1.8+seed*1.8);
+        const x=mix(ground.x,tree.x,flow),z=mix(ground.z,tree.z,flow);
+        q={x:Math.cos(angle)*x+Math.sin(angle)*z,y:mix(ground.y,tree.y,flow)+arc*(.06+point.y*.12),z:-Math.sin(angle)*x+Math.cos(angle)*z};
+        formed=flow;flight=arc*.65;
+      }
+      return {point:q,formed,flight};
+    }
     draw(scene,cycle,gentle=false) {
       if(this.lost)return;
+      if(this.canvas.dataset.phase!==cycle.phase)this.canvas.dataset.phase=cycle.phase;
       if(!this.gl){this.drawFallback(scene,cycle,gentle);return;}
       const gl=this.gl,u=this.uniforms;
       gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(this.program);
       gl.uniform2f(u.uResolution,this.width,this.height);
       gl.uniform4f(u.uScene,scene.treeHeight,scene.base,cycle.progress,cycle.opacity);
-      gl.uniform4f(u.uMotion,gentle?0:scene.time,scene.yaw,cycle.phase==='vanish'?1-cycle.opacity:0,scene.flare);
+      gl.uniform4f(u.uMotion,gentle?0:scene.time,scene.yaw,0,scene.flare);
       gl.uniform2f(u.uQuality,this.dpr,scene.cx??scene.w*.5);
+      const mode=cycle.phase==='vanish'?1:['drop','bounce'].includes(cycle.phase)?2:cycle.phase==='reveal'?3:0;
+      gl.uniform2f(u.uTransition,mode,cycle.phase==='reveal'?cycle.progress:cycle.phaseProgress||0);
       gl.drawArrays(gl.POINTS,0,this.data.length/7);
     }
     makeTexture() {
@@ -188,12 +270,14 @@
     drawFallback(scene,cycle,gentle) {
       const c=this.ctx;c.clearRect(0,0,this.width,this.height);c.globalCompositeOperation='lighter';
       const data=this.data;
-      for(let i=0;i<data.length;i+=7*4) {
+      for(let i=0;i<data.length;i+=7*(scene.w<=700?8:6)) {
         const kind=data[i+5],y=data[i+1];
-        if(kind===3||((kind<1.5||kind>3.5)&&(y>cycle.progress||cycle.opacity<.01)))continue;
-        const q=this.project({x:data[i],y,z:data[i+2]},scene);
-        const size=Math.max(2,data[i+3]*scene.treeHeight/450*1.5);
-        c.globalAlpha=kind===2?.25:cycle.opacity*(.35+.4*(.5+.5*Math.sin((gentle?0:scene.time)+data[i+4]*23)));
+        if(kind===3)continue;
+        const body=kind<1.5||kind>3.5;
+        const motion=body?this.transitionPoint({x:data[i],y,z:data[i+2]},data[i+4],scene,cycle):null;
+        const q=this.project(motion?motion.point:{x:data[i],y,z:data[i+2]},scene,motion?0:scene.yaw);
+        const size=Math.max(2,data[i+3]*scene.treeHeight/450*(motion?1.1+motion.formed*.4:1.5));
+        c.globalAlpha=kind===2?.25:.45+.25*(.5+.5*Math.sin((gentle?0:scene.time)+data[i+4]*23));
         c.drawImage(this.texture,q.x-size*.5,q.y-size*.5,size,size);
       }
       c.globalAlpha=1;c.globalCompositeOperation='source-over';

@@ -7,14 +7,17 @@
   const ctx = canvas.getContext('2d', { alpha: true });
   const particleScene = new ChristmasParticles($('#particle-canvas'));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const completePreview=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).get('scene')==='complete';
+  const previewScene=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)?new URLSearchParams(location.search).get('scene'):null;
+  const completePreview=previewScene==='complete';
   const mobile = () => innerWidth <= 700;
   const random = (min, max) => min + Math.random() * (max - min);
   const choose = (list) => list[Math.floor(Math.random() * list.length)];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const TAU = Math.PI * 2;
   const state = { w: 0, h: 0, treeHeight: 0, base: 0, top: 0, snow: true, pointer: 0, yaw: 0, cos: 1, sin: 0, flare: 0, time: 0, treeTime: 0, lastFrame: 0, star: null };
-  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), reveal: 6, hold: 5, vanish: .9, drop: 1.05 });
+  const TREE_CYCLE = Object.freeze({ bounces: Object.freeze([.82,.95,.76]), reveal: 6, hold: 5, vanish: 4.8, drop: 1.05 });
+  const previewBounceDuration=TREE_CYCLE.bounces.reduce((sum,duration)=>sum+duration,0);
+  const previewMoments=Object.freeze({scatter:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish*.46,floor:previewBounceDuration+TREE_CYCLE.reveal+TREE_CYCLE.hold+TREE_CYCLE.vanish+.5,gather:previewBounceDuration+TREE_CYCLE.reveal*.60});
   const ease = value => value * value * (3 - 2 * value);
   const starSeed = value => { const n=Math.sin(value*127.1+311.7)*43758.5453; return n-Math.floor(n); };
 
@@ -68,7 +71,7 @@
   function getTitleWritingFrame(cycle){
     if(cycle.phase==='reveal')return {progress:cycle.progress,opacity:1};
     if(cycle.phase==='hold')return {progress:1,opacity:1};
-    if(cycle.phase==='vanish')return {progress:1,opacity:cycle.opacity};
+    if(cycle.phase==='vanish')return {progress:1,opacity:1-ease(clamp(cycle.phaseProgress/.36,0,1))};
     return {progress:0,opacity:0};
   }
 
@@ -109,7 +112,7 @@
 
   function updateTreeCycle() {
     const previousPhase=treeCycle.phase;
-    treeCycle=getTreeCycle(state.treeTime,reducedMotion||completePreview);
+    treeCycle=getTreeCycle(previewMoments[previewScene]??state.treeTime,reducedMotion||completePreview);
     if(previousPhase==='reveal'&&treeCycle.phase==='hold')state.flare=1;
     updateTitleWriting();
     const pose=getStarPose(treeCycle,state,reducedMotion);state.star=pose;
